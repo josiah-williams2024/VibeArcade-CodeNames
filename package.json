@@ -4,6 +4,9 @@
     "type": "module",
     "scripts": {
         "build": "vite build",
+        "build:static": "vite build --config vite.standalone.config.ts",
+        "dev:static": "vite --config vite.standalone.config.ts",
+        "preview:static": "vite preview --config vite.standalone.config.ts",
         "build:ssr": "vite build && vite build --ssr",
         "dev": "vite",
         "format": "prettier --write resources/",
