@@ -122,6 +122,7 @@
         "resources/js/**/*.tsx", 
         "resources/js/**/*.vue",
         "standalone/**/*.ts",
+        "standalone/**/*.vue",
         "vite.standalone.config.ts"
     ]
 }
