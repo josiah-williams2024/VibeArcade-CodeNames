@@ -406,65 +406,40 @@ onUnmounted(() => {
                     Start match
                 </button>
             </template>
-            <template v-else>
-                <p class="font-bold">
-                    {{
-                        board.winner
-                            ? `${board.winner} team wins!`
-                            : `${board.currentTeam} team’s turn`
-                    }}
-                </p>
-                <p>
-                    Red remaining: {{ board.remaining.red }} · Blue remaining:
-                    {{ board.remaining.blue }}
-                </p>
-                <p v-if="snapshot?.clue">Clue: {{ snapshot.clue }}</p>
-                <form
-                    v-else-if="active && spy"
-                    class="flex gap-2"
-                    @submit.prevent="act('clue', clueInput)"
-                >
-                    <input
-                        v-model="clueInput"
-                        aria-label="Clue and number"
-                        maxlength="60"
-                        required
-                        class="rounded border p-2"
-                        placeholder="Clue and number"
-                    />
-                    <button type="submit">Give clue</button>
-                </form>
-                <p v-else-if="!board.winner">Waiting for a clue.</p>
-                <div class="grid grid-cols-5 gap-1 sm:gap-2">
-                    <button
-                        v-for="(card, index) in board.cards"
-                        :key="card.word"
-                        type="button"
-                        class="min-w-0 text-xs break-words sm:text-sm"
-                        :disabled="
-                            !active || spy || !snapshot?.clue || card.revealed
-                        "
-                        @click="act('guess', index)"
-                    >
-                        {{ card.word }}
-                        <span
-                            v-if="card.revealed || (spy && key[index])"
-                            class="block font-normal"
-                            >{{ card.identity ?? key[index] }}</span
-                        >
-                    </button>
-                </div>
-                <button
-                    v-if="active && !spy && snapshot?.clue"
-                    type="button"
-                    @click="act('pass')"
-                >
-                    End turn
-                </button>
-            </template>
         </template>
         <p v-if="notice" role="status">{{ notice }}</p>
     </section>
+    <CodenamesGame
+        v-if="board"
+        :room="{
+            board,
+            key,
+            spymaster: spy,
+            canGuess: !!active && !spy && !!snapshot?.clue,
+        }"
+        @reveal="act('guess', $event)"
+        @pass="act('pass')"
+    >
+        <template #room-status>
+            <p v-if="snapshot?.clue">Clue: {{ snapshot.clue }}</p>
+            <form
+                v-else-if="active && spy"
+                class="flex flex-wrap gap-2"
+                @submit.prevent="act('clue', clueInput)"
+            >
+                <input
+                    v-model="clueInput"
+                    aria-label="Clue and number"
+                    maxlength="60"
+                    required
+                    class="rounded bg-white p-2 text-stone-900"
+                    placeholder="Clue and number"
+                />
+                <button type="submit" class="text-stone-900">Give clue</button>
+            </form>
+            <p v-else-if="!board.winner">Waiting for a clue.</p>
+        </template>
+    </CodenamesGame>
     <CodenamesGame v-if="!seat && !invite" />
 </template>
 

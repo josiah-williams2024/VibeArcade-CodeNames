@@ -3,9 +3,24 @@ import { computed, ref, watch } from 'vue';
 
 import { endTurn, newGame, otherTeam, remainingFor, reveal } from '@/game/game';
 import type { Card, Team } from '@/game/game';
+import type { publicBoard } from '@/game/room-state';
 
-const game = ref(newGame());
-const spymasterView = ref(false);
+const props = defineProps<{
+    room?: {
+        board: ReturnType<typeof publicBoard>;
+        key: Card['identity'][];
+        spymaster: boolean;
+        canGuess: boolean;
+    };
+}>();
+const emit = defineEmits<{ reveal: [index: number]; pass: [] }>();
+
+const localGame = ref(newGame());
+const game = computed(() => props.room?.board ?? localGame.value);
+const localSpymasterView = ref(false);
+const spymasterView = computed(
+    () => props.room?.spymaster ?? localSpymasterView.value,
+);
 const handoff = ref(false);
 const revealsThisTurn = ref(0);
 
@@ -14,10 +29,13 @@ const themeTeam = computed<Team>(
     () => game.value.winner ?? game.value.currentTeam,
 );
 
-const remaining = computed(() => ({
-    red: remainingFor(game.value.cards, 'red'),
-    blue: remainingFor(game.value.cards, 'blue'),
-}));
+const remaining = computed(
+    () =>
+        props.room?.board.remaining ?? {
+            red: remainingFor(localGame.value.cards, 'red'),
+            blue: remainingFor(localGame.value.cards, 'blue'),
+        },
+);
 
 const teamName: Record<Team, string> = { red: 'Red', blue: 'Blue' };
 
@@ -49,18 +67,19 @@ const identityClasses: Record<Card['identity'], string> = {
 watch(
     () => game.value.currentTeam,
     () => {
-        if (!gameOver.value) {
+        if (!props.room && !gameOver.value) {
             handoff.value = true;
         }
     },
 );
 
-function canReveal(card: Card): boolean {
+function canReveal(card: (typeof game.value.cards)[number]): boolean {
     return (
         !card.revealed &&
         !gameOver.value &&
         !spymasterView.value &&
-        !handoff.value
+        !handoff.value &&
+        (props.room?.canGuess ?? true)
     );
 }
 
@@ -69,9 +88,15 @@ function onReveal(index: number): void {
         return;
     }
 
-    const before = game.value;
+    if (props.room) {
+        emit('reveal', index);
 
-    game.value = reveal(before, index);
+        return;
+    }
+
+    const before = localGame.value;
+
+    localGame.value = reveal(before, index);
     revealsThisTurn.value =
         game.value.currentTeam === before.currentTeam
             ? revealsThisTurn.value + 1
@@ -79,7 +104,13 @@ function onReveal(index: number): void {
 }
 
 function onEndTurn(): void {
-    game.value = endTurn(game.value);
+    if (props.room) {
+        emit('pass');
+
+        return;
+    }
+
+    localGame.value = endTurn(localGame.value);
     revealsThisTurn.value = 0;
 }
 
@@ -88,19 +119,20 @@ function onStartTurn(): void {
 }
 
 function onNewGame(): void {
-    game.value = newGame();
-    spymasterView.value = false;
+    localGame.value = newGame();
+    localSpymasterView.value = false;
     handoff.value = false;
     revealsThisTurn.value = 0;
 }
 
-function cardClasses(card: Card): string {
-    if (card.revealed) {
-        return `${identityClasses[card.identity]} ${spymasterView.value ? 'opacity-30' : ''}`;
-    }
+function cardClasses(
+    card: (typeof game.value.cards)[number],
+    index: number,
+): string {
+    const identity = card.identity ?? props.room?.key[index];
 
-    if (spymasterView.value) {
-        return identityClasses[card.identity];
+    if (identity && (card.revealed || spymasterView.value)) {
+        return `${identityClasses[identity]} ${card.revealed && spymasterView.value ? 'opacity-30' : ''}`;
     }
 
     return canReveal(card) ? 'bg-white hover:bg-stone-50' : 'bg-white';
@@ -156,7 +188,10 @@ const confetti = computed(() => {
                             turn</template
                         >
                     </p>
-                    <p class="mt-1 text-sm opacity-90">
+                    <div v-if="room" class="mt-1 text-sm">
+                        <slot name="room-status" />
+                    </div>
+                    <p v-else class="mt-1 text-sm opacity-90">
                         <template v-if="game.winner"
                             >Press New Game to play again.</template
                         >
@@ -171,19 +206,22 @@ const confetti = computed(() => {
                     </p>
                 </div>
                 <div class="flex items-center gap-3">
-                    <label class="flex items-center gap-2 text-sm">
-                        <input v-model="spymasterView" type="checkbox" />
+                    <label v-if="!room" class="flex items-center gap-2 text-sm">
+                        <input v-model="localSpymasterView" type="checkbox" />
                         Spymaster View
                     </label>
                     <button
                         type="button"
                         class="rounded-md bg-white/20 px-4 py-2 font-semibold hover:bg-white/30 disabled:cursor-not-allowed disabled:opacity-40"
-                        :disabled="gameOver || handoff"
+                        :disabled="
+                            gameOver || handoff || (room && !room.canGuess)
+                        "
                         @click="onEndTurn"
                     >
                         Pass to {{ teamName[otherTeam(game.currentTeam)] }} →
                     </button>
                     <button
+                        v-if="!room"
                         type="button"
                         class="rounded-md bg-white px-4 py-2 font-semibold text-stone-900 hover:bg-stone-100"
                         @click="onNewGame"
@@ -223,7 +261,7 @@ const confetti = computed(() => {
                     type="button"
                     class="flex h-24 items-center justify-center rounded-lg border border-stone-300 text-lg font-medium uppercase shadow-sm transition-colors"
                     :class="[
-                        cardClasses(card),
+                        cardClasses(card, index),
                         canReveal(card) ? 'cursor-pointer' : 'cursor-default',
                     ]"
                     :disabled="!canReveal(card)"
