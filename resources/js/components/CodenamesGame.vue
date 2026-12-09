@@ -11,6 +11,7 @@ const props = defineProps<{
         key: Card['identity'][];
         spymaster: boolean;
         canGuess: boolean;
+        waiting?: boolean;
     };
 }>();
 const emit = defineEmits<{ reveal: [index: number]; pass: [] }>();
@@ -180,7 +181,10 @@ const confetti = computed(() => {
                         class="text-3xl font-bold tracking-tight"
                         data-testid="current-team"
                     >
-                        <template v-if="game.winner"
+                        <template v-if="room?.waiting"
+                            >Waiting to start</template
+                        >
+                        <template v-else-if="game.winner"
                             >{{ teamName[game.winner] }} team wins!</template
                         >
                         <template v-else
@@ -211,6 +215,7 @@ const confetti = computed(() => {
                         Spymaster View
                     </label>
                     <button
+                        v-if="!room?.waiting"
                         type="button"
                         class="rounded-md bg-white/20 px-4 py-2 font-semibold hover:bg-white/30 disabled:cursor-not-allowed disabled:opacity-40"
                         :disabled="

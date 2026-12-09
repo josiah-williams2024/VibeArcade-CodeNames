@@ -27,6 +27,7 @@ const guestSeats = [
     'blue-spymaster',
     'blue-operative',
 ] as const;
+const requiredSeats = ['red-spymaster', ...guestSeats] as const;
 const seat = ref<Seat>();
 const requestedSeat = ref<(typeof guestSeats)[number]>('red-operative');
 const inviteToken = ref(props.invite);
@@ -36,9 +37,15 @@ const notice = ref('');
 const snapshot = ref<Snapshot>();
 const key = ref<Identity[]>([]);
 const clueInput = ref('');
+const seats = computed(() => snapshot.value?.seats ?? []);
+const readyToStart = computed(() =>
+    requiredSeats.every((role) => seats.value.includes(role)),
+);
 const host = computed(() => seat.value === 'red-spymaster');
 const spy = computed(() => seat.value?.endsWith('-spymaster') ?? false);
 const board = computed(() => snapshot.value?.board);
+const hostPreview = ref<ReturnType<typeof publicBoard>>();
+const displayedBoard = computed(() => board.value ?? hostPreview.value);
 const active = computed(
     () =>
         !!board.value &&
@@ -55,6 +62,7 @@ let actionChannel: RealtimeChannel | undefined;
 let timer: number | undefined;
 let members: Member[] = [];
 let game: GameState | undefined;
+let preparedGame: GameState | undefined;
 let clue = '';
 let version = 0;
 let refreshing = false;
@@ -265,7 +273,23 @@ async function enterRoom(create: boolean): Promise<void> {
 
         if (result.error || !result.data?.[0]) {
             if (result.error?.code === '23505') {
-                notice.value = 'That seat is taken. Choose another.';
+                notice.value =
+                    'That spymaster seat is taken. Choose another role.';
+
+                return;
+            }
+
+            if (result.error?.message === 'Codenames room is full') {
+                notice.value = 'This room is full (8 players).';
+
+                return;
+            }
+
+            if (
+                result.error?.message ===
+                'Remaining seats are reserved for vacant roles'
+            ) {
+                notice.value = 'Choose a role that still needs a player.';
 
                 return;
             }
@@ -286,6 +310,9 @@ async function enterRoom(create: boolean): Promise<void> {
         seat.value = create ? 'red-spymaster' : room.seat;
 
         if (create) {
+            preparedGame = newGame();
+            hostPreview.value = publicBoard(preparedGame);
+
             const url = new URL(window.location.href);
             url.searchParams.set('room', room.invite_token);
             inviteLink.value = url.href;
@@ -311,11 +338,13 @@ async function copyInvite(): Promise<void> {
 }
 
 function start(): void {
-    if (!host.value || game || members.length !== 4) {
+    if (!host.value || game || !preparedGame || !readyToStart.value) {
         return;
     }
 
-    game = newGame();
+    game = preparedGame;
+    preparedGame = undefined;
+    hostPreview.value = undefined;
     version++;
     publish();
 }
@@ -391,16 +420,24 @@ onUnmounted(() => {
                 <button type="button" @click="copyInvite">Copy invite</button>
             </div>
             <template v-if="!board">
-                <p>Players seated: {{ snapshot?.seats.length ?? 0 }} / 4</p>
+                <p>Players seated: {{ seats.length }} / 8</p>
                 <ul>
-                    <li v-for="memberSeat in snapshot?.seats" :key="memberSeat">
-                        {{ memberSeat }}
+                    <li v-for="role in requiredSeats" :key="role">
+                        {{ role }}:
+                        {{
+                            seats.filter((memberSeat) => memberSeat === role)
+                                .length
+                        }}
                     </li>
                 </ul>
+                <p v-if="!readyToStart">
+                    Start with at least four players, including one spymaster
+                    and one operative on each team.
+                </p>
                 <button
                     v-if="host"
                     type="button"
-                    :disabled="snapshot?.seats.length !== 4"
+                    :disabled="!readyToStart"
                     @click="start"
                 >
                     Start match
@@ -410,18 +447,22 @@ onUnmounted(() => {
         <p v-if="notice" role="status">{{ notice }}</p>
     </section>
     <CodenamesGame
-        v-if="board"
+        v-if="displayedBoard"
         :room="{
-            board,
+            board: displayedBoard,
             key,
-            spymaster: spy,
+            spymaster: !!board && spy,
             canGuess: !!active && !spy && !!snapshot?.clue,
+            waiting: !board,
         }"
         @reveal="act('guess', $event)"
         @pass="act('pass')"
     >
         <template #room-status>
-            <p v-if="snapshot?.clue">Clue: {{ snapshot.clue }}</p>
+            <p v-if="!board">
+                The board is ready. Start the match when both teams are seated.
+            </p>
+            <p v-else-if="snapshot?.clue">Clue: {{ snapshot.clue }}</p>
             <form
                 v-else-if="active && spy"
                 class="flex flex-wrap gap-2"
