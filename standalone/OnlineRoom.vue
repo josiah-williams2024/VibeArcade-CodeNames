@@ -37,6 +37,8 @@ const notice = ref('');
 const snapshot = ref<Snapshot>();
 const key = ref<Identity[]>([]);
 const clueInput = ref('');
+const actionChannelReady = ref(false);
+const actionNotice = ref('');
 const seats = computed(() => snapshot.value?.seats ?? []);
 const readyToStart = computed(() =>
     requiredSeats.every((role) => seats.value.includes(role)),
@@ -244,7 +246,21 @@ function connectRoom(): void {
         void refreshLobby();
         timer = window.setInterval(() => void refreshLobby(), 2500);
     } else {
-        actionChannel = channel(`action:${props.playerId}`).subscribe();
+        actionChannel = channel(`action:${props.playerId}`).subscribe(
+            (status) => {
+                actionChannelReady.value = status === 'SUBSCRIBED';
+
+                if (status === 'SUBSCRIBED') {
+                    actionNotice.value = '';
+                } else if (status === 'CHANNEL_ERROR') {
+                    actionNotice.value =
+                        'The move channel could not connect. Reload the invite to rejoin.';
+                } else if (status === 'TIMED_OUT' || status === 'CLOSED') {
+                    actionNotice.value =
+                        'The move channel disconnected. Waiting to reconnect…';
+                }
+            },
+        );
         lastSnapshotAt = Date.now();
         timer = window.setInterval(() => {
             if (Date.now() - lastSnapshotAt > 10000) {
@@ -358,12 +374,20 @@ async function act(kind: string, value?: string | number): Promise<void> {
         return;
     }
 
+    if (!actionChannelReady.value) {
+        return;
+    }
+
+    actionNotice.value = '';
+
     try {
         if ((await send(actionChannel, 'action', action)) !== 'ok') {
-            notice.value = 'Could not send your move. Try again.';
+            actionNotice.value =
+                'Supabase did not confirm your move. Check the board before trying again.';
         }
     } catch {
-        notice.value = 'Could not send your move. Try again.';
+        actionNotice.value =
+            'The connection failed while sending your move. Check the board before trying again.';
     }
 }
 
@@ -445,6 +469,10 @@ onUnmounted(() => {
             </template>
         </template>
         <p v-if="notice" role="status">{{ notice }}</p>
+        <p v-if="actionNotice" role="status">{{ actionNotice }}</p>
+        <p v-else-if="seat && !host && !actionChannelReady" role="status">
+            Connecting to the move channel…
+        </p>
     </section>
     <CodenamesGame
         v-if="displayedBoard"
@@ -452,7 +480,8 @@ onUnmounted(() => {
             board: displayedBoard,
             key,
             spymaster: !!board && spy,
-            canGuess: !!active && !spy && !!snapshot?.clue,
+            canGuess:
+                actionChannelReady && !!active && !spy && !!snapshot?.clue,
             waiting: !board,
         }"
         @reveal="act('guess', $event)"
@@ -476,7 +505,13 @@ onUnmounted(() => {
                     class="rounded bg-white p-2 text-stone-900"
                     placeholder="Clue and number"
                 />
-                <button type="submit" class="text-stone-900">Give clue</button>
+                <button
+                    type="submit"
+                    class="text-stone-900"
+                    :disabled="!host && !actionChannelReady"
+                >
+                    Give clue
+                </button>
             </form>
             <p v-else-if="!board.winner">Waiting for a clue.</p>
         </template>
