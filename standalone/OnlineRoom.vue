@@ -32,6 +32,8 @@ const seat = ref<Seat>();
 const requestedSeat = ref<(typeof guestSeats)[number]>('red-operative');
 const inviteToken = ref(props.invite);
 const inviteLink = ref('');
+const copyStatus = ref('');
+const inviteInput = ref<HTMLInputElement>();
 const busy = ref(false);
 const notice = ref('');
 const snapshot = ref<Snapshot>();
@@ -347,9 +349,12 @@ async function enterRoom(create: boolean): Promise<void> {
 async function copyInvite(): Promise<void> {
     try {
         await navigator.clipboard.writeText(inviteLink.value);
-        notice.value = 'Invite copied.';
+        copyStatus.value = 'Invite link copied to clipboard.';
     } catch {
-        notice.value = 'Select and copy the invite link.';
+        inviteInput.value?.focus();
+        inviteInput.value?.select();
+        copyStatus.value =
+            'Clipboard unavailable. Copy the selected link manually.';
     }
 }
 
@@ -436,12 +441,25 @@ onUnmounted(() => {
             <p>Your seat: {{ seat }}</p>
             <div v-if="inviteLink" class="flex flex-wrap gap-2">
                 <input
+                    ref="inviteInput"
                     :value="inviteLink"
                     aria-label="Room invite link"
                     readonly
-                    class="min-w-0 flex-1 rounded border p-2"
+                    class="min-w-0 flex-1 cursor-pointer rounded border p-2 transition-colors hover:border-indigo-500 hover:bg-indigo-50 focus-visible:outline-indigo-600"
+                    title="Click to copy invite link"
+                    @click="copyInvite"
+                    @keydown.enter.prevent="copyInvite"
                 />
-                <button type="button" @click="copyInvite">Copy invite</button>
+                <button
+                    type="button"
+                    class="cursor-pointer transition-colors hover:border-indigo-500 hover:bg-indigo-50 focus-visible:outline-indigo-600"
+                    @click="copyInvite"
+                >
+                    Copy link
+                </button>
+                <p role="status" class="w-full text-sm text-stone-700">
+                    {{ copyStatus }}
+                </p>
             </div>
             <template v-if="!board">
                 <p>Players seated: {{ seats.length }} / 8</p>
