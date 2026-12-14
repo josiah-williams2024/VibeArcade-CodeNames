@@ -413,17 +413,19 @@ onUnmounted(() => {
         <h1>Play Codenames together</h1>
         <p class="room-intro">Create a room for your crew or join with an invite code.</p>
         <template v-if="!seat">
-            <button
-                v-if="!invite"
-                type="button"
-                :disabled="busy"
-                @click="emit('local')"
-            >
-                Host locally
-            </button>
-            <button type="button" :disabled="busy" @click="enterRoom(true)">
-                Create Room
-            </button>
+            <div class="room-actions">
+                <button
+                    v-if="!invite"
+                    type="button"
+                    :disabled="busy"
+                    @click="emit('local')"
+                >
+                    Host locally
+                </button>
+                <button type="button" :disabled="busy" @click="enterRoom(true)">
+                    Create Room
+                </button>
+            </div>
             <form
                 class="join-form"
                 @submit.prevent="enterRoom(false)"
@@ -450,8 +452,9 @@ onUnmounted(() => {
             </form>
         </template>
         <template v-else>
-            <p>Your seat: {{ seat }}</p>
-            <div v-if="inviteLink" class="flex flex-wrap gap-2">
+            <div class="lobby-status">
+            <p class="seat-status">Your seat: {{ seat }}</p>
+            <div v-if="inviteLink" class="invite-box">
                 <input
                     ref="inviteInput"
                     :value="inviteLink"
@@ -469,13 +472,13 @@ onUnmounted(() => {
                 >
                     Copy link
                 </button>
-                <p role="status" class="w-full text-sm text-stone-700">
+                <p role="status" class="copy-status">
                     {{ copyStatus }}
                 </p>
             </div>
             <template v-if="!board">
-                <p>Players seated: {{ seats.length }} / 8</p>
-                <ul>
+                <p class="players-count">Players seated: {{ seats.length }} / 8</p>
+                <ul class="seat-counts">
                     <li v-for="role in requiredSeats" :key="role">
                         {{ role }}:
                         {{
@@ -497,6 +500,7 @@ onUnmounted(() => {
                     Start match
                 </button>
             </template>
+            </div>
         </template>
         <p v-if="notice" role="status" class="room-notice">{{ notice }}</p>
         <p v-if="actionNotice" role="status">{{ actionNotice }}</p>
@@ -555,6 +559,8 @@ onUnmounted(() => {
 .room-card { width: min(720px, 100%); padding: 38px; border: 1px solid #dfdbe5; border-radius: 26px; background: rgb(255 255 255 / 90%); box-shadow: 0 25px 70px rgb(53 45 85 / 12%); }
 .room-eyebrow { margin: 0; color: #6c5ba4; font-size: 10px; font-weight: 850; letter-spacing: .18em; }.room-card h1 { margin: 8px 0; font-size: clamp(30px, 5vw, 48px); letter-spacing: -.05em; }.room-intro { margin: 0 0 26px; color: #716b7b; }
 .room-card button { border: 1px solid #d5d0dc; border-radius: 11px; background: white; padding: 11px 16px; color: #393348; font-weight: 800; cursor: pointer; }.room-card button:hover:not(:disabled) { background: #f4f1fb; }.room-card button:disabled { cursor: wait; opacity: .5; }
+.room-actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 24px 0 4px; }
 .join-form { display: grid; grid-template-columns: minmax(0, 1fr) 180px auto; align-items: end; gap: 12px; margin-top: 18px; }.join-form label { display: grid; gap: 7px; color: #5b5568; font-size: 11px; font-weight: 800; letter-spacing: .06em; }.room-input { width: 100%; border: 1px solid #d5d0dc; border-radius: 10px; background: #fff; padding: 12px; color: #252337; font: inherit; }.invite-input { min-width: 0; }.room-button { white-space: nowrap; }.room-notice { margin: 18px 0 0; border-radius: 10px; background: #fff0ef; padding: 11px 13px; color: #a23842; font-size: 13px; }
+.lobby-status { display: grid; gap: 16px; margin-top: 24px; }.seat-status, .players-count { margin: 0; font-size: 16px; font-weight: 750; }.invite-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }.copy-status { grid-column: 1 / -1; margin: 0; color: #716b7b; font-size: 12px; }.seat-counts { display: grid; gap: 7px; margin: 0; padding: 14px 16px; border: 1px solid #ebe7ef; border-radius: 12px; background: #faf9fc; list-style: none; color: #625c6b; font-size: 14px; }
 @media (max-width: 620px) { .room-card { padding: 26px 18px; }.join-form { grid-template-columns: 1fr; }.join-form button { width: 100%; } }
 </style>
