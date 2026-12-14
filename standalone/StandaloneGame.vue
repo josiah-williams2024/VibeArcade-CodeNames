@@ -65,27 +65,22 @@ onMounted(() => void connectGuest());
     />
     <section
         v-else
-        class="grid min-h-screen place-items-center bg-stone-950 p-6 text-center text-white"
+        class="landing"
     >
-        <div class="w-full max-w-xl space-y-4">
-            <h1 class="text-4xl font-black">Codenames</h1>
-            <button
-                type="button"
-                class="rounded-md border border-white/40 px-5 py-3 font-semibold hover:bg-white/10"
-                @click="local = true"
-            >
-                Host locally
-            </button>
-            <p v-if="configured && status === 'connecting'" role="status" class="text-sm text-stone-400">
-                Connecting to online rooms…
-            </p>
-            <p v-else-if="configured && status === 'error'" role="status" class="text-sm text-amber-300">
-                Online rooms are unavailable. Try again or host locally.
-            </p>
+        <div class="landing-card">
+            <div class="landing-art" aria-hidden="true"><i class="red"/><i class="blue"/><i/><i class="blue"/><i class="red"/><i/><i class="black"/><i class="blue"/><i/></div>
+            <p class="eyebrow">VIBE ARCADE / WORD GAME</p>
+            <h1>Codenames</h1>
+            <p class="landing-copy">Give clever clues, find your team’s agents, and keep clear of the assassin.</p>
+            <div class="landing-options">
+                <button type="button" class="landing-option primary" @click="local = true"><span>◫</span><strong>Host locally</strong><small>Share one screen and pass the turns</small></button>
+                <button type="button" class="landing-option" :disabled="status === 'connecting'" @click="roomClient ? undefined : connectGuest()"><span>◎</span><strong>{{ status === 'connecting' ? 'Connecting…' : 'Play online' }}</strong><small>Create a room or join with an invite</small></button>
+            </div>
+            <p v-if="configured && status === 'error'" role="status" class="setup-note">Online rooms are unavailable. Try again or host locally.</p>
             <button
                 v-if="configured && status === 'error'"
                 type="button"
-                class="rounded-md bg-white px-4 py-2 font-semibold text-stone-950"
+                class="retry"
                 @click="connectGuest"
             >
                 Retry online connection
@@ -96,3 +91,13 @@ onMounted(() => void connectGuest());
         </div>
     </section>
 </template>
+
+<style scoped>
+.landing { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 50% 10%, #303a61, #111523 55%, #090b12); color: #f8fafc; }
+.landing-card { width: min(620px, 100%); padding: 38px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 28px; background: rgb(20 25 42 / 88%); box-shadow: 0 30px 90px rgb(0 0 0 / 35%); text-align: center; }
+.landing-art { display: grid; width: 180px; margin: 0 auto 26px; padding: 13px; grid-template-columns: repeat(3, 1fr); gap: 8px; border: 1px solid rgb(255 255 255 / 18%); border-radius: 18px; background: #33436d; transform: rotate(-4deg); box-shadow: 0 10px 0 #1d294d; }
+.landing-art i { aspect-ratio: 1; border-radius: 5px; background: #f5e7c8; box-shadow: inset 0 2px 4px rgb(0 0 0 / 25%); }.landing-art .red { background: #dd5864; }.landing-art .blue { background: #5794e8; }.landing-art .black { background: #121728; }
+.eyebrow { margin: 0; color: #9eb8ff; font-size: 10px; font-weight: 800; letter-spacing: .2em; }.landing-card h1 { margin: 9px 0; font-size: clamp(42px, 8vw, 72px); line-height: .95; letter-spacing: -.06em; }.landing-copy { max-width: 440px; margin: 0 auto; color: #aeb8cf; font-size: 16px; line-height: 1.6; }
+.landing-options { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 28px; }.landing-option { display: grid; gap: 5px; min-height: 145px; padding: 19px 15px; border: 1px solid rgb(255 255 255 / 16%); border-radius: 16px; background: rgb(255 255 255 / 6%); color: #f8fafc; text-align: left; cursor: pointer; }.landing-option:hover:not(:disabled) { background: rgb(255 255 255 / 12%); }.landing-option.primary { border-color: #6e8fe9; background: #526ba7; }.landing-option span { font-size: 24px; }.landing-option strong { font-size: 17px; }.landing-option small { color: #b9c3d8; line-height: 1.35; }.landing-option.primary small { color: #e5ebff; }.landing-option:disabled { cursor: wait; opacity: .65; }.setup-note { margin: 18px 0 0; color: #f3c988; font-size: 13px; }.retry { margin-top: 14px; padding: 9px 14px; border: 0; border-radius: 9px; background: #f8fafc; color: #182036; font-weight: 800; cursor: pointer; }
+@media (max-width: 520px) { .landing-card { padding: 26px 18px; }.landing-options { grid-template-columns: 1fr; }.landing-option { min-height: auto; } }
+</style>

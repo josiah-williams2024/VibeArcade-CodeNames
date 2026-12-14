@@ -407,8 +407,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <section class="mx-auto max-w-4xl space-y-4 bg-stone-50 p-5 text-stone-900">
-        <h1 class="text-2xl font-bold">Online Codenames</h1>
+    <section class="room-shell">
+        <div class="room-card">
+        <p class="room-eyebrow">PRIVATE ROOM</p>
+        <h1>Play Codenames together</h1>
+        <p class="room-intro">Create a room for your crew or join with an invite code.</p>
         <template v-if="!seat">
             <button
                 v-if="!invite"
@@ -422,7 +425,7 @@ onUnmounted(() => {
                 Create Room
             </button>
             <form
-                class="flex flex-wrap items-end gap-3"
+                class="join-form"
                 @submit.prevent="enterRoom(false)"
             >
                 <label
@@ -430,13 +433,13 @@ onUnmounted(() => {
                     <input
                         v-model="inviteToken"
                         required
-                        class="block rounded border p-2"
+                    class="room-input"
                 /></label>
                 <label
                     >Seat
                     <select
                         v-model="requestedSeat"
-                        class="block rounded border p-2"
+                        class="room-input"
                     >
                         <option v-for="option in guestSeats" :key="option">
                             {{ option }}
@@ -454,14 +457,14 @@ onUnmounted(() => {
                     :value="inviteLink"
                     aria-label="Room invite link"
                     readonly
-                    class="min-w-0 flex-1 cursor-pointer rounded border p-2 transition-colors hover:border-indigo-500 hover:bg-indigo-50 focus-visible:outline-indigo-600"
+                    class="room-input invite-input"
                     title="Click to copy invite link"
                     @click="copyInvite"
                     @keydown.enter.prevent="copyInvite"
                 />
                 <button
                     type="button"
-                    class="cursor-pointer transition-colors hover:border-indigo-500 hover:bg-indigo-50 focus-visible:outline-indigo-600"
+                    class="room-button"
                     @click="copyInvite"
                 >
                     Copy link
@@ -495,11 +498,12 @@ onUnmounted(() => {
                 </button>
             </template>
         </template>
-        <p v-if="notice" role="status">{{ notice }}</p>
+        <p v-if="notice" role="status" class="room-notice">{{ notice }}</p>
         <p v-if="actionNotice" role="status">{{ actionNotice }}</p>
         <p v-else-if="seat && !host && !actionChannelReady" role="status">
             Connecting to the move channel…
         </p>
+        </div>
     </section>
     <CodenamesGame
         v-if="displayedBoard"
@@ -547,15 +551,10 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-button {
-    border: 1px solid #a8a29e;
-    border-radius: 0.375rem;
-    background: white;
-    padding: 0.5rem;
-    font-weight: 600;
-}
-
-button:disabled {
-    opacity: 0.55;
-}
+.room-shell { min-height: 100vh; padding: 24px; display: grid; place-items: center; background: radial-gradient(circle at 50% 10%, #f2f3fa, #f8f7f4 60%); color: #252337; }
+.room-card { width: min(720px, 100%); padding: 38px; border: 1px solid #dfdbe5; border-radius: 26px; background: rgb(255 255 255 / 90%); box-shadow: 0 25px 70px rgb(53 45 85 / 12%); }
+.room-eyebrow { margin: 0; color: #6c5ba4; font-size: 10px; font-weight: 850; letter-spacing: .18em; }.room-card h1 { margin: 8px 0; font-size: clamp(30px, 5vw, 48px); letter-spacing: -.05em; }.room-intro { margin: 0 0 26px; color: #716b7b; }
+.room-card button { border: 1px solid #d5d0dc; border-radius: 11px; background: white; padding: 11px 16px; color: #393348; font-weight: 800; cursor: pointer; }.room-card button:hover:not(:disabled) { background: #f4f1fb; }.room-card button:disabled { cursor: wait; opacity: .5; }
+.join-form { display: grid; grid-template-columns: minmax(0, 1fr) 180px auto; align-items: end; gap: 12px; margin-top: 18px; }.join-form label { display: grid; gap: 7px; color: #5b5568; font-size: 11px; font-weight: 800; letter-spacing: .06em; }.room-input { width: 100%; border: 1px solid #d5d0dc; border-radius: 10px; background: #fff; padding: 12px; color: #252337; font: inherit; }.invite-input { min-width: 0; }.room-button { white-space: nowrap; }.room-notice { margin: 18px 0 0; border-radius: 10px; background: #fff0ef; padding: 11px 13px; color: #a23842; font-size: 13px; }
+@media (max-width: 620px) { .room-card { padding: 26px 18px; }.join-form { grid-template-columns: 1fr; }.join-form button { width: 100%; } }
 </style>
