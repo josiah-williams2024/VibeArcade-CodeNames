@@ -22,6 +22,7 @@ const props = defineProps<{
     playerId: string;
     invite: string;
 }>();
+const emit = defineEmits<{ local: [] }>();
 const guestSeats = [
     'red-operative',
     'blue-spymaster',
@@ -409,6 +410,14 @@ onUnmounted(() => {
     <section class="mx-auto max-w-4xl space-y-4 bg-stone-50 p-5 text-stone-900">
         <h1 class="text-2xl font-bold">Online Codenames</h1>
         <template v-if="!seat">
+            <button
+                v-if="!invite"
+                type="button"
+                :disabled="busy"
+                @click="emit('local')"
+            >
+                Host locally
+            </button>
             <button type="button" :disabled="busy" @click="enterRoom(true)">
                 Create Room
             </button>
