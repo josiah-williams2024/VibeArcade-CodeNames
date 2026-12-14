@@ -551,7 +551,6 @@ onUnmounted(() => {
             <p v-else-if="!board.winner">Waiting for a clue.</p>
         </template>
     </CodenamesGame>
-    <CodenamesGame v-if="!seat && !invite" />
 </template>
 
 <style scoped>
