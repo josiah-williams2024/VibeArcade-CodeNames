@@ -46,7 +46,7 @@ const key = ref<Identity[]>([]);
 const clueInput = ref('');
 const clueNumber = ref(1);
 const announcement = ref<Clue>();
-const showKey = ref(false);
+const showKey = ref(true);
 const spectator = computed(() => seat.value === 'spectator');
 const actionChannelReady = ref(false);
 const actionNotice = ref('');
@@ -58,6 +58,8 @@ const readyToStart = computed(() =>
 );
 const host = computed(() => seat.value === 'red-spymaster');
 const spy = computed(() => seat.value?.endsWith('-spymaster') ?? false);
+const teamLabel = computed(() => seat.value?.startsWith('red-') ? 'Red team' : 'Blue team');
+const roleLabel = computed(() => spy.value ? 'Spymaster' : 'Operative');
 const board = computed(() => snapshot.value?.board);
 const active = computed(
     () =>
@@ -424,8 +426,8 @@ watch([() => snapshot.value?.round, () => snapshot.value?.clue?.turn], () => {
     }
 });
 
-watch(() => board.value?.currentTeam, () => {
-    showKey.value = false;
+watch(() => snapshot.value?.round, () => {
+    showKey.value = true;
 });
 
 async function changeSeat(): Promise<void> {
@@ -582,7 +584,7 @@ onUnmounted(() => {
         </template>
         <template v-else>
             <div class="lobby-status">
-            <p class="seat-status">Your seat: {{ seat }}</p>
+            <p class="seat-status">{{ spectator ? 'Spectator' : `You’re on the ${teamLabel} · ${roleLabel}` }}</p>
             <div v-if="inviteLink" class="invite-box">
                 <input
                     ref="inviteInput"
@@ -648,7 +650,7 @@ onUnmounted(() => {
         :room="{
             board,
             key,
-            spymaster: !!board && spy && (!!active || showKey) && !board.winner,
+            spymaster: spy && showKey && !board.winner,
             canGuess:
                 actionChannelReady && !!active && !spy && !!snapshot?.clue,
             spectator,
@@ -658,13 +660,26 @@ onUnmounted(() => {
         @pass="act('pass')"
     >
         <template #room-status>
+            <div class="mb-2 flex flex-wrap items-center gap-2">
+                <p
+                    class="rounded-md px-3 py-1.5 text-sm font-bold"
+                    :class="spectator || board.cooperative ? 'bg-white text-stone-900' : teamLabel === 'Red team' ? 'bg-red-50 text-red-900' : 'bg-blue-50 text-blue-900'"
+                >
+                    {{ spectator ? 'Spectator' : board.cooperative ? `You · ${roleLabel}` : `You · ${teamLabel} · ${roleLabel}` }}
+                </p>
+                <button
+                    v-if="spy && !board.winner"
+                    type="button"
+                    class="rounded-md border-2 border-white bg-stone-950 px-3 py-1.5 text-sm font-bold text-white shadow-md hover:bg-stone-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                    @click="showKey = !showKey"
+                >
+                    {{ showKey ? 'Hide Spy View' : 'Show Spy View' }}
+                </button>
+            </div>
             <button v-if="host && board.winner" type="button" :disabled="busy" class="rounded bg-white px-4 py-2 font-semibold text-stone-900" @click="playAgain">
                 Play again
             </button>
             <p v-if="notice || actionNotice" role="status">{{ notice || actionNotice }}</p>
-            <button v-if="board && spy && !active && !board.winner" type="button" @click="showKey = !showKey">
-                {{ showKey ? 'Hide key' : 'Show key' }}
-            </button>
             <div v-if="snapshot?.clue">
                 <p>Clue: {{ snapshot.clue.word }} · {{ snapshot.clue.number }}</p>
                 <p v-if="active && !spy" class="mt-1 text-base font-bold">Tap a card to guess</p>
