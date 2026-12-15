@@ -13,6 +13,7 @@ export function publicBoard(state: GameState) {
         startingTeam: state.startingTeam,
         currentTeam: state.currentTeam,
         winner: state.winner,
+        cooperative: state.cooperative ?? false,
         remaining: {
             red: remainingFor(state.cards, 'red'),
             blue: remainingFor(state.cards, 'blue'),

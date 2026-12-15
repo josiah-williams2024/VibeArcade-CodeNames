@@ -1,18 +1,21 @@
 <script setup lang="ts">
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
-import { computed, onUnmounted, ref } from 'vue';
+import { computed, onUnmounted, ref, watch } from 'vue';
 
 import { endTurn, newGame, reveal } from '@/game/game';
-import type { GameState, Identity } from '@/game/game';
+import type { GameState, Identity, Team } from '@/game/game';
 import { publicBoard } from '@/game/room-state';
 import CodenamesGame from '../resources/js/components/CodenamesGame.vue';
 
 type Seat =
-    'red-spymaster' | 'red-operative' | 'blue-spymaster' | 'blue-operative';
+    'red-spymaster' | 'red-operative' | 'blue-spymaster' | 'blue-operative' | 'spectator';
 type Member = { user_id: string; seat: Seat };
+type Clue = { team: Team; word: string; number: number; turn: number };
 type Snapshot = {
     board: ReturnType<typeof publicBoard> | null;
-    clue: string;
+    clue: Clue | null;
+    history: Clue[];
+    round: number;
     version: number;
     seats: Seat[];
 };
@@ -29,8 +32,9 @@ const guestSeats = [
     'blue-operative',
 ] as const;
 const requiredSeats = ['red-spymaster', ...guestSeats] as const;
+const joinSeats = [...guestSeats, 'spectator'] as const;
 const seat = ref<Seat>();
-const requestedSeat = ref<(typeof guestSeats)[number]>('red-operative');
+const requestedSeat = ref<(typeof joinSeats)[number]>('red-operative');
 const inviteToken = ref(props.invite);
 const inviteLink = ref('');
 const copyStatus = ref('');
@@ -40,11 +44,17 @@ const notice = ref('');
 const snapshot = ref<Snapshot>();
 const key = ref<Identity[]>([]);
 const clueInput = ref('');
+const clueNumber = ref(1);
+const announcement = ref<Clue>();
+const showKey = ref(false);
+const spectator = computed(() => seat.value === 'spectator');
 const actionChannelReady = ref(false);
 const actionNotice = ref('');
 const seats = computed(() => snapshot.value?.seats ?? []);
 const readyToStart = computed(() =>
-    requiredSeats.every((role) => seats.value.includes(role)),
+    requiredSeats.every((role) => seats.value.includes(role)) ||
+    (seats.value.filter(role => role !== 'spectator').length === 2 &&
+        seats.value.some(role => role.endsWith('-operative'))),
 );
 const host = computed(() => seat.value === 'red-spymaster');
 const spy = computed(() => seat.value?.endsWith('-spymaster') ?? false);
@@ -55,7 +65,7 @@ const active = computed(
     () =>
         !!board.value &&
         !board.value.winner &&
-        seat.value?.startsWith(board.value.currentTeam),
+        (board.value.cooperative ? !!seat.value && !spectator.value : seat.value?.startsWith(board.value.currentTeam)),
 );
 
 const subscriptions: RealtimeChannel[] = [];
@@ -68,10 +78,13 @@ let timer: number | undefined;
 let members: Member[] = [];
 let game: GameState | undefined;
 let preparedGame: GameState | undefined;
-let clue = '';
+let clue: Clue | null = null;
+let history: Clue[] = [];
+let round = 0;
 let version = 0;
 let refreshing = false;
 let lastSnapshotAt = 0;
+let clueTimer: number | undefined;
 
 function channel(suffix: string): RealtimeChannel {
     const connection = props.client.channel(`codenames:${roomId}:${suffix}`, {
@@ -96,6 +109,8 @@ function publish(): void {
     const view = {
         board: game ? publicBoard(game) : null,
         clue,
+        history,
+        round,
         version,
         seats: members.map((member) => member.seat),
     };
@@ -112,7 +127,7 @@ function applyAction(actor: Seat, action: unknown): void {
     if (
         !game ||
         game.winner ||
-        !actor.startsWith(game.currentTeam) ||
+        !(game.cooperative ? actor !== 'spectator' : actor.startsWith(game.currentTeam)) ||
         typeof action !== 'object' ||
         !action
     ) {
@@ -135,11 +150,12 @@ function applyAction(actor: Seat, action: unknown): void {
         command.kind === 'clue' &&
         actor.endsWith('-spymaster') &&
         !clue &&
-        typeof command.value === 'string' &&
-        command.value.trim() &&
-        command.value.length <= 60
+        typeof command.value === 'string'
     ) {
-        clue = command.value.trim();
+        const parts = /^(\S{1,60}) (\d)$/.exec(command.value.trim());
+        if (!parts) return;
+        clue = { team: game.currentTeam, word: parts[1], number: Number(parts[2]), turn: history.length + 1 };
+        history = [...history, clue];
     } else if (
         command.kind === 'guess' &&
         actor.endsWith('-operative') &&
@@ -162,8 +178,12 @@ function applyAction(actor: Seat, action: unknown): void {
         return;
     }
 
-    if (previous.currentTeam !== game.currentTeam) {
-        clue = '';
+    if (previous.currentTeam !== game.currentTeam || (game.cooperative && (
+        command.kind === 'pass' ||
+        (command.kind === 'guess' && typeof command.value === 'number' &&
+            previous.cards[command.value]?.identity === 'neutral')
+    ))) {
+        clue = null;
     }
 
     version++;
@@ -176,6 +196,7 @@ async function refreshLobby(): Promise<void> {
     }
 
     refreshing = true;
+    const requestedRound = round;
 
     try {
         const { data, error } = await props.client.rpc(
@@ -189,6 +210,7 @@ async function refreshLobby(): Promise<void> {
             throw error;
         }
 
+        if (requestedRound !== round) return;
         members = data as Member[];
 
         for (const member of members) {
@@ -202,7 +224,8 @@ async function refreshLobby(): Promise<void> {
             listened.add(member.user_id);
             channel(`action:${member.user_id}`)
                 .on('broadcast', { event: 'action' }, ({ payload }) => {
-                    applyAction(member.seat, payload);
+                    const actor = members.find(({ user_id }) => user_id === member.user_id);
+                    if (actor) applyAction(actor.seat, payload);
                 })
                 .subscribe();
         }
@@ -236,14 +259,6 @@ function connectRoom(): void {
                     'Could not connect to room updates. Check Realtime permissions.';
             }
         });
-
-    if (spy.value) {
-        keyChannel = channel('key')
-            .on('broadcast', { event: 'key' }, ({ payload }) => {
-                key.value = payload.identities as Identity[];
-            })
-            .subscribe();
-    }
 
     if (host.value) {
         void refreshLobby();
@@ -303,6 +318,10 @@ async function enterRoom(create: boolean): Promise<void> {
 
                 return;
             }
+            if (result.error?.message === 'Match in progress. Join as a spectator.') {
+                notice.value = result.error.message;
+                return;
+            }
 
             if (
                 result.error?.message ===
@@ -327,6 +346,7 @@ async function enterRoom(create: boolean): Promise<void> {
 
         roomId = room.room_id;
         seat.value = create ? 'red-spymaster' : room.seat;
+        if (!create) requestedSeat.value = room.seat;
 
         if (create) {
             preparedGame = newGame();
@@ -359,19 +379,90 @@ async function copyInvite(): Promise<void> {
     }
 }
 
-function start(): void {
-    if (!host.value || game || !preparedGame || !readyToStart.value) {
+watch([() => snapshot.value?.round, () => !!board.value, spy], ([match, playing, isSpy]) => {
+    if (keyChannel) void props.client.removeChannel(keyChannel);
+    keyChannel = undefined;
+    if (!host.value) key.value = [];
+    if (!match || !playing || !isSpy) return;
+    keyChannel = channel(`key:${match}`)
+        .on('broadcast', { event: 'key' }, ({ payload }) => {
+            if (snapshot.value?.round === match && board.value && spy.value) {
+                key.value = payload.identities as Identity[];
+            }
+        })
+        .subscribe();
+});
+
+watch([() => snapshot.value?.round, () => snapshot.value?.clue?.turn], () => {
+    window.clearTimeout(clueTimer);
+    announcement.value = snapshot.value?.clue ?? undefined;
+    clueInput.value = '';
+    if (announcement.value) {
+        clueTimer = window.setTimeout(() => { announcement.value = undefined; }, 4500);
+    }
+});
+
+watch(() => board.value?.currentTeam, () => { showKey.value = false; });
+
+async function changeSeat(): Promise<void> {
+    busy.value = true;
+    try {
+        const { error } = await props.client.rpc('switch_codenames_seat', {
+            target_room: roomId,
+            requested_seat: requestedSeat.value,
+        });
+        if (error) throw error;
+        seat.value = requestedSeat.value;
+        notice.value = '';
+    } catch {
+        notice.value = 'Could not switch roles. That role may be full or the match may have started.';
+    } finally {
+        busy.value = false;
+    }
+}
+
+async function start(): Promise<void> {
+    if (!host.value || game || !preparedGame || !readyToStart.value || busy.value) {
         return;
     }
 
-    game = preparedGame;
+    busy.value = true;
+    const { data, error } = await props.client.rpc('set_codenames_round', { target_room: roomId, playing: true });
+    busy.value = false;
+    if (error) {
+        notice.value = 'Could not start. Check the player roles and try again.';
+        return;
+    }
+    round = data.round;
+    members = data.members;
+    game = data.cooperative ? newGame({ cooperative: true }) : preparedGame;
     preparedGame = undefined;
     hostPreview.value = undefined;
     version++;
     publish();
 }
 
+async function playAgain(): Promise<void> {
+    if (!host.value || !game?.winner || busy.value) return;
+    busy.value = true;
+    const { error } = await props.client.rpc('set_codenames_round', { target_room: roomId, playing: false });
+    busy.value = false;
+    if (error) {
+        notice.value = 'Could not reopen the lobby. Try again.';
+        return;
+    }
+    game = undefined;
+    key.value = [];
+    clue = null;
+    history = [];
+    preparedGame = newGame();
+    hostPreview.value = publicBoard(preparedGame);
+    version++;
+    publish();
+}
+
 async function act(kind: string, value?: string | number): Promise<void> {
+    if (spectator.value) return;
     const action = { kind, value, version: snapshot.value?.version };
 
     if (host.value && seat.value) {
@@ -398,6 +489,7 @@ async function act(kind: string, value?: string | number): Promise<void> {
 }
 
 onUnmounted(() => {
+    window.clearTimeout(clueTimer);
     window.clearInterval(timer);
 
     for (const subscription of subscriptions) {
@@ -407,7 +499,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <section class="room-shell">
+    <section v-if="!spectator || !board" class="room-shell" :class="{ 'in-match': displayedBoard }">
         <div class="room-card">
         <p class="room-eyebrow">PRIVATE ROOM</p>
         <h1>Play Codenames together</h1>
@@ -443,8 +535,8 @@ onUnmounted(() => {
                         v-model="requestedSeat"
                         class="room-input"
                     >
-                        <option v-for="option in guestSeats" :key="option">
-                            {{ option }}
+                        <option v-for="option in joinSeats" :key="option" :value="option">
+                            {{ option === 'spectator' ? 'Spectator (party display)' : option }}
                         </option>
                     </select>
                 </label>
@@ -477,7 +569,13 @@ onUnmounted(() => {
                 </p>
             </div>
             <template v-if="!board">
-                <p class="players-count">Players seated: {{ seats.length }} / 8</p>
+                <p class="players-count">Players seated: {{ seats.filter(role => role !== 'spectator').length }} / 8</p>
+                <form v-if="!host && snapshot" class="room-actions" @submit.prevent="changeSeat">
+                    <select v-model="requestedSeat" aria-label="New role">
+                        <option v-for="option in joinSeats" :key="option" :value="option">{{ option }}</option>
+                    </select>
+                    <button :disabled="busy || requestedSeat === seat">Switch role</button>
+                </form>
                 <ul class="seat-counts">
                     <li v-for="role in requiredSeats" :key="role">
                         {{ role }}:
@@ -487,24 +585,26 @@ onUnmounted(() => {
                         }}
                     </li>
                 </ul>
-                <p v-if="!readyToStart">
-                    Start with at least four players, including one spymaster
-                    and one operative on each team.
+                <p>
+                    Play co-op with one spymaster and one operative, or fill all four roles for a team match.
                 </p>
                 <button
                     v-if="host"
                     type="button"
-                    :disabled="!readyToStart"
+                    :disabled="busy || !readyToStart"
                     @click="start"
                 >
                     Start match
                 </button>
             </template>
+            <button v-else-if="host && board.winner" type="button" :disabled="busy" @click="playAgain">
+                Play again
+            </button>
             </div>
         </template>
         <p v-if="notice" role="status" class="room-notice">{{ notice }}</p>
         <p v-if="actionNotice" role="status">{{ actionNotice }}</p>
-        <p v-else-if="seat && !host && !actionChannelReady" role="status">
+        <p v-else-if="seat && !host && !spectator && !actionChannelReady" role="status">
             Connecting to the move channel…
         </p>
         </div>
@@ -514,32 +614,39 @@ onUnmounted(() => {
         :room="{
             board: displayedBoard,
             key,
-            spymaster: !!board && spy,
+            spymaster: !!board && spy && (!!active || showKey) && !board.winner,
             canGuess:
-                actionChannelReady && !!active && !spy && !!snapshot?.clue,
+                actionChannelReady && !!active && !spy && !!snapshot?.clue && !announcement,
             waiting: !board,
+            spectator,
+            history: snapshot?.history ?? [],
         }"
         @reveal="act('guess', $event)"
         @pass="act('pass')"
     >
         <template #room-status>
+            <button v-if="board && spy && !active && !board.winner" type="button" @click="showKey = !showKey">
+                {{ showKey ? 'Hide key' : 'Show key' }}
+            </button>
             <p v-if="!board">
                 The board is ready. Start the match when both teams are seated.
             </p>
-            <p v-else-if="snapshot?.clue">Clue: {{ snapshot.clue }}</p>
+            <p v-else-if="snapshot?.clue">Clue: {{ snapshot.clue.word }} · {{ snapshot.clue.number }}</p>
             <form
-                v-else-if="active && spy"
+                v-else-if="active && spy && !board.winner"
                 class="flex flex-wrap gap-2"
-                @submit.prevent="act('clue', clueInput)"
+                @submit.prevent="act('clue', `${clueInput.trim()} ${clueNumber}`)"
             >
                 <input
                     v-model="clueInput"
-                    aria-label="Clue and number"
+                    aria-label="Clue word"
+                    pattern="\S+"
                     maxlength="60"
                     required
                     class="rounded bg-white p-2 text-stone-900"
-                    placeholder="Clue and number"
+                    placeholder="Clue word"
                 />
+                <input v-model.number="clueNumber" type="number" min="0" max="9" required aria-label="Clue number" class="w-16 rounded bg-white p-2 text-stone-900" />
                 <button
                     type="submit"
                     class="text-stone-900"
@@ -551,9 +658,19 @@ onUnmounted(() => {
             <p v-else-if="!board.winner">Waiting for a clue.</p>
         </template>
     </CodenamesGame>
+    <aside v-if="announcement" class="clue-popup" :class="announcement.team" aria-label="New clue">
+        <p role="status">{{ board?.cooperative ? 'New clue' : `${announcement.team} clue` }}: <strong>{{ announcement.word }} · {{ announcement.number }}</strong></p>
+        <button type="button" @click="announcement = undefined">Dismiss</button>
+    </aside>
 </template>
 
 <style scoped>
+.room-shell.in-match { min-height: auto; }
+.clue-popup { position: fixed; z-index: 10; top: 1rem; left: 50%; transform: translateX(-50%); width: min(90vw, 26rem); padding: 1rem; border-radius: 1rem; color: white; text-align: center; box-shadow: 0 8px 30px #0005; overflow-wrap: anywhere; }
+.clue-popup.red { background: #9f1239; }
+.clue-popup.blue { background: #1e40af; }
+.clue-popup strong { display: block; font-size: 1.75rem; }
+.clue-popup button { margin-top: .5rem; padding: .25rem .75rem; border: 1px solid white; border-radius: .5rem; }
 .room-shell { min-height: 100vh; padding: 24px; display: grid; place-items: center; background: radial-gradient(circle at 50% 10%, #f2f3fa, #f8f7f4 60%); color: #252337; }
 .room-card { width: min(720px, 100%); padding: 38px; border: 1px solid #dfdbe5; border-radius: 26px; background: rgb(255 255 255 / 90%); box-shadow: 0 25px 70px rgb(53 45 85 / 12%); }
 .room-eyebrow { margin: 0; color: #6c5ba4; font-size: 10px; font-weight: 850; letter-spacing: .18em; }.room-card h1 { margin: 8px 0; font-size: clamp(30px, 5vw, 48px); letter-spacing: -.05em; }.room-intro { margin: 0 0 26px; color: #716b7b; }

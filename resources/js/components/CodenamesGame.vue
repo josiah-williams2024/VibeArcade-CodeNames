@@ -12,6 +12,8 @@ const props = defineProps<{
         spymaster: boolean;
         canGuess: boolean;
         waiting?: boolean;
+        spectator?: boolean;
+        history?: { team: Team; word: string; number: number; turn: number }[];
     };
 }>();
 const emit = defineEmits<{ reveal: [index: number]; pass: [] }>();
@@ -26,6 +28,13 @@ const handoff = ref(false);
 const revealsThisTurn = ref(0);
 
 const gameOver = computed(() => game.value.winner !== null);
+const winnerMessage = computed(() => {
+    const winner = game.value.winner;
+    if (!winner) return '';
+    if (roomCooperative.value) return winner === 'red' ? 'You found every agent!' : 'You found the assassin';
+    return `${teamName[winner]} team wins!`;
+});
+const roomCooperative = computed(() => props.room?.board.cooperative ?? false);
 const themeTeam = computed<Team>(
     () => game.value.winner ?? game.value.currentTeam,
 );
@@ -185,8 +194,9 @@ const confetti = computed(() => {
                             >Waiting to start</template
                         >
                         <template v-else-if="game.winner"
-                            >{{ teamName[game.winner] }} team wins!</template
+                            >{{ winnerMessage }}</template
                         >
+                        <template v-else-if="roomCooperative">Two-player co-op</template>
                         <template v-else
                             >{{ teamName[game.currentTeam] }} team's
                             turn</template
@@ -215,7 +225,7 @@ const confetti = computed(() => {
                         Spymaster View
                     </label>
                     <button
-                        v-if="!room?.waiting"
+                        v-if="!room?.waiting && !room?.spectator"
                         type="button"
                         class="rounded-md bg-white/20 px-4 py-2 font-semibold hover:bg-white/30 disabled:cursor-not-allowed disabled:opacity-40"
                         :disabled="
@@ -223,7 +233,7 @@ const confetti = computed(() => {
                         "
                         @click="onEndTurn"
                     >
-                        Pass to {{ teamName[otherTeam(game.currentTeam)] }} →
+                        {{ roomCooperative ? 'End guessing' : `Pass to ${teamName[otherTeam(game.currentTeam)]} →` }}
                     </button>
                     <button
                         v-if="!room"
@@ -243,18 +253,26 @@ const confetti = computed(() => {
             <span
                 class="text-red-600"
                 :class="{ 'opacity-40': themeTeam !== 'red' }"
-                >Red · {{ remaining.red }} left</span
+                >{{ roomCooperative ? 'Agents' : 'Red' }} · {{ remaining.red }} left</span
             >
             <span
+                v-if="!roomCooperative"
                 class="text-blue-600"
                 :class="{ 'opacity-40': themeTeam !== 'blue' }"
                 >Blue · {{ remaining.blue }} left</span
             >
         </div>
 
+        <div class="mx-auto grid max-w-7xl gap-4 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,5fr)_minmax(0,1fr)]" :class="{ 'lg:!block': !room }">
+        <aside v-if="room && !room.waiting" class="order-2 rounded-lg bg-white/80 p-3 text-red-800 lg:order-0">
+            <h2 class="font-bold">{{ roomCooperative ? 'Clue history' : 'Red clues' }}</h2>
+            <ol class="break-words">
+                <li v-for="clue in room.history?.filter(entry => entry.team === 'red')" :key="clue.turn">{{ clue.word }} · {{ clue.number }}</li>
+            </ol>
+        </aside>
         <div
             class="relative mx-auto max-w-4xl rounded-xl p-3 ring-4 transition-all duration-500"
-            :class="tones[themeTeam].ring"
+            :class="[tones[themeTeam].ring, { 'lg:col-start-2': room?.waiting }]"
         >
             <div
                 class="grid grid-cols-5 gap-3 transition-all duration-300"
@@ -264,7 +282,7 @@ const confetti = computed(() => {
                     v-for="(card, index) in game.cards"
                     :key="card.word"
                     type="button"
-                    class="flex h-24 items-center justify-center rounded-lg border border-stone-300 text-lg font-medium uppercase shadow-sm transition-colors"
+                    class="flex h-16 min-w-0 items-center justify-center break-all rounded-lg border border-stone-300 text-xs font-medium uppercase shadow-sm transition-colors sm:h-24 sm:text-base"
                     :class="[
                         cardClasses(card, index),
                         canReveal(card) ? 'cursor-pointer' : 'cursor-default',
@@ -320,13 +338,20 @@ const confetti = computed(() => {
                     :class="tones[game.winner].bar"
                     data-testid="winner"
                 >
-                    🎉 {{ teamName[game.winner] }} team wins!
+                    {{ winnerMessage }}
                 </p>
             </div>
         </div>
 
+        <aside v-if="room && !room.waiting && !roomCooperative" class="order-3 rounded-lg bg-white/80 p-3 text-blue-800 lg:order-0">
+            <h2 class="font-bold">Blue clues</h2>
+            <ol class="break-words">
+                <li v-for="clue in room.history?.filter(entry => entry.team === 'blue')" :key="clue.turn">{{ clue.word }} · {{ clue.number }}</li>
+            </ol>
+        </aside>
+        </div>
         <div
-            v-if="game.winner"
+            v-if="game.winner && (!roomCooperative || game.winner === 'red')"
             class="pointer-events-none fixed inset-0 overflow-hidden"
             aria-hidden="true"
         >

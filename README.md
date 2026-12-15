@@ -30,7 +30,7 @@ The standalone game supports invite-only rooms for 4–8 players. GitHub Pages h
 
 1. Create a fresh [Supabase project](https://supabase.com/dashboard) with the Data API enabled. Use the Free plan if it meets your needs.
 2. In **Authentication → Sign In / Providers**, enable **Allow new users to sign up** and **Allow anonymous sign-ins**, then save.
-3. In **SQL Editor → New query**, paste the entire [setup.sql](supabase/setup.sql) file and click **Run**. Run this template once per fresh project. For an existing room database, apply only the missing incremental migrations.
+3. In **SQL Editor → New query**, run [setup.sql](supabase/setup.sql) once per fresh project, then run the [party rooms migration](supabase/migrations/20261215000000_codenames_party_rooms.sql) and the [two-player migration](supabase/migrations/20261215000001_codenames_two_player.sql) in order. For an existing room database, apply only the missing incremental migrations in order.
 4. In **Realtime → Settings**, turn off **Allow public access to channels**. This is a project-wide setting.
 5. Open **Connect** in the Supabase dashboard and copy the **Project URL** and **Publishable key** (`sb_publishable_…`). Keep the database password and any secret API keys out of the frontend and this repository.
 6. In your GitHub fork, open **Settings → Secrets and variables → Actions → Variables**. Add two separate **repository variables** and enter only the raw value for each.
