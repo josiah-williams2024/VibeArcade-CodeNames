@@ -51,7 +51,10 @@ function buildKey(startingTeam: Team, rng: () => number): Identity[] {
     return shuffle(identities, rng);
 }
 
-export function newGame({ rng = Math.random, cooperative = false }: NewGameOptions = {}): GameState {
+export function newGame({
+    rng = Math.random,
+    cooperative = false,
+}: NewGameOptions = {}): GameState {
     const startingTeam: Team = cooperative || rng() < 0.5 ? 'red' : 'blue';
     const words = shuffle(WORD_LIST, rng).slice(0, BOARD_SIZE);
     const key = buildKey(startingTeam, rng);
@@ -74,7 +77,12 @@ export function endTurn(state: GameState): GameState {
         return state;
     }
 
-    return { ...state, currentTeam: state.cooperative ? state.currentTeam : otherTeam(state.currentTeam) };
+    return {
+        ...state,
+        currentTeam: state.cooperative
+            ? state.currentTeam
+            : otherTeam(state.currentTeam),
+    };
 }
 
 export function remainingFor(cards: Card[], team: Team): number {

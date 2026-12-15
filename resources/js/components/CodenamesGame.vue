@@ -30,8 +30,17 @@ const revealsThisTurn = ref(0);
 const gameOver = computed(() => game.value.winner !== null);
 const winnerMessage = computed(() => {
     const winner = game.value.winner;
-    if (!winner) return '';
-    if (roomCooperative.value) return winner === 'red' ? 'You found every agent!' : 'You found the assassin';
+
+    if (!winner) {
+        return '';
+    }
+
+    if (roomCooperative.value) {
+        return winner === 'red'
+            ? 'You found every agent!'
+            : 'You found the assassin';
+    }
+
     return `${teamName[winner]} team wins!`;
 });
 const roomCooperative = computed(() => props.room?.board.cooperative ?? false);
@@ -193,10 +202,12 @@ const confetti = computed(() => {
                         <template v-if="room?.waiting"
                             >Waiting to start</template
                         >
-                        <template v-else-if="game.winner"
-                            >{{ winnerMessage }}</template
+                        <template v-else-if="game.winner">{{
+                            winnerMessage
+                        }}</template>
+                        <template v-else-if="roomCooperative"
+                            >Two-player co-op</template
                         >
-                        <template v-else-if="roomCooperative">Two-player co-op</template>
                         <template v-else
                             >{{ teamName[game.currentTeam] }} team's
                             turn</template
@@ -233,7 +244,11 @@ const confetti = computed(() => {
                         "
                         @click="onEndTurn"
                     >
-                        {{ roomCooperative ? 'End guessing' : `Pass to ${teamName[otherTeam(game.currentTeam)]} →` }}
+                        {{
+                            roomCooperative
+                                ? 'End guessing'
+                                : `Pass to ${teamName[otherTeam(game.currentTeam)]} →`
+                        }}
                     </button>
                     <button
                         v-if="!room"
@@ -253,7 +268,8 @@ const confetti = computed(() => {
             <span
                 class="text-red-600"
                 :class="{ 'opacity-40': themeTeam !== 'red' }"
-                >{{ roomCooperative ? 'Agents' : 'Red' }} · {{ remaining.red }} left</span
+                >{{ roomCooperative ? 'Agents' : 'Red' }} ·
+                {{ remaining.red }} left</span
             >
             <span
                 v-if="!roomCooperative"
@@ -263,92 +279,122 @@ const confetti = computed(() => {
             >
         </div>
 
-        <div class="mx-auto grid max-w-7xl gap-4 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,5fr)_minmax(0,1fr)]" :class="{ 'lg:!block': !room }">
-        <aside v-if="room && !room.waiting" class="order-2 rounded-lg bg-white/80 p-3 text-red-800 lg:order-0">
-            <h2 class="font-bold">{{ roomCooperative ? 'Clue history' : 'Red clues' }}</h2>
-            <ol class="break-words">
-                <li v-for="clue in room.history?.filter(entry => entry.team === 'red')" :key="clue.turn">{{ clue.word }} · {{ clue.number }}</li>
-            </ol>
-        </aside>
         <div
-            class="relative mx-auto max-w-4xl rounded-xl p-3 ring-4 transition-all duration-500"
-            :class="[tones[themeTeam].ring, { 'lg:col-start-2': room?.waiting }]"
+            class="mx-auto grid max-w-7xl gap-4 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,5fr)_minmax(0,1fr)]"
+            :class="{ 'lg:!block': !room }"
         >
-            <div
-                class="grid grid-cols-5 gap-3 transition-all duration-300"
-                :class="{ 'blur-sm': handoff }"
+            <aside
+                v-if="room && !room.waiting"
+                class="order-2 rounded-lg bg-white/80 p-3 text-red-800 lg:order-0"
             >
-                <button
-                    v-for="(card, index) in game.cards"
-                    :key="card.word"
-                    type="button"
-                    class="flex h-16 min-w-0 items-center justify-center break-all rounded-lg border border-stone-300 text-xs font-medium uppercase shadow-sm transition-colors sm:h-24 sm:text-base"
-                    :class="[
-                        cardClasses(card, index),
-                        canReveal(card) ? 'cursor-pointer' : 'cursor-default',
-                    ]"
-                    :disabled="!canReveal(card)"
-                    @click="onReveal(index)"
-                >
-                    {{ card.word }}
-                </button>
-            </div>
-
-            <Transition
-                enter-active-class="transition duration-300"
-                enter-from-class="translate-y-4 opacity-0"
+                <h2 class="font-bold">
+                    {{ roomCooperative ? 'Clue history' : 'Red clues' }}
+                </h2>
+                <ol class="break-words">
+                    <li
+                        v-for="clue in room.history?.filter(
+                            (entry) => entry.team === 'red',
+                        )"
+                        :key="clue.turn"
+                    >
+                        {{ clue.word }} · {{ clue.number }}
+                    </li>
+                </ol>
+            </aside>
+            <div
+                class="relative mx-auto max-w-4xl rounded-xl p-3 ring-4 transition-all duration-500"
+                :class="[
+                    tones[themeTeam].ring,
+                    { 'lg:col-start-2': room?.waiting },
+                ]"
             >
                 <div
-                    v-if="handoff"
-                    class="absolute inset-0 flex items-center justify-center"
+                    class="grid grid-cols-5 gap-3 transition-all duration-300"
+                    :class="{ 'blur-sm': handoff }"
+                >
+                    <button
+                        v-for="(card, index) in game.cards"
+                        :key="card.word"
+                        type="button"
+                        class="flex h-16 min-w-0 items-center justify-center rounded-lg border border-stone-300 text-xs font-medium break-all uppercase shadow-sm transition-colors sm:h-24 sm:text-base"
+                        :class="[
+                            cardClasses(card, index),
+                            canReveal(card)
+                                ? 'cursor-pointer'
+                                : 'cursor-default',
+                        ]"
+                        :disabled="!canReveal(card)"
+                        @click="onReveal(index)"
+                    >
+                        {{ card.word }}
+                    </button>
+                </div>
+
+                <Transition
+                    enter-active-class="transition duration-300"
+                    enter-from-class="translate-y-4 opacity-0"
                 >
                     <div
-                        class="flex flex-col items-center gap-4 rounded-2xl bg-white p-10 text-center shadow-2xl"
+                        v-if="handoff"
+                        class="absolute inset-0 flex items-center justify-center"
                     >
-                        <p
-                            class="text-sm font-bold tracking-widest text-stone-500 uppercase"
+                        <div
+                            class="flex flex-col items-center gap-4 rounded-2xl bg-white p-10 text-center shadow-2xl"
                         >
-                            Turn over
-                        </p>
-                        <p
-                            class="text-3xl font-black"
-                            :class="tones[game.currentTeam].text"
-                        >
-                            Pass the screen to
-                            {{ teamName[game.currentTeam] }} team
-                        </p>
-                        <button
-                            type="button"
-                            class="rounded-lg px-8 py-3 text-lg font-semibold text-white"
-                            :class="tones[game.currentTeam].bar"
-                            @click="onStartTurn"
-                        >
-                            Start {{ teamName[game.currentTeam] }}'s turn
-                        </button>
+                            <p
+                                class="text-sm font-bold tracking-widest text-stone-500 uppercase"
+                            >
+                                Turn over
+                            </p>
+                            <p
+                                class="text-3xl font-black"
+                                :class="tones[game.currentTeam].text"
+                            >
+                                Pass the screen to
+                                {{ teamName[game.currentTeam] }} team
+                            </p>
+                            <button
+                                type="button"
+                                class="rounded-lg px-8 py-3 text-lg font-semibold text-white"
+                                :class="tones[game.currentTeam].bar"
+                                @click="onStartTurn"
+                            >
+                                Start {{ teamName[game.currentTeam] }}'s turn
+                            </button>
+                        </div>
                     </div>
-                </div>
-            </Transition>
+                </Transition>
 
-            <div
-                v-if="game.winner"
-                class="absolute inset-0 flex items-center justify-center bg-white/50"
-            >
-                <p
-                    class="rounded-2xl px-12 py-6 text-5xl font-black text-white shadow-2xl"
-                    :class="tones[game.winner].bar"
-                    data-testid="winner"
+                <div
+                    v-if="game.winner"
+                    class="absolute inset-0 flex items-center justify-center bg-white/50"
                 >
-                    {{ winnerMessage }}
-                </p>
+                    <p
+                        class="rounded-2xl px-12 py-6 text-5xl font-black text-white shadow-2xl"
+                        :class="tones[game.winner].bar"
+                        data-testid="winner"
+                    >
+                        {{ winnerMessage }}
+                    </p>
+                </div>
             </div>
-        </div>
 
-        <aside v-if="room && !room.waiting && !roomCooperative" class="order-3 rounded-lg bg-white/80 p-3 text-blue-800 lg:order-0">
-            <h2 class="font-bold">Blue clues</h2>
-            <ol class="break-words">
-                <li v-for="clue in room.history?.filter(entry => entry.team === 'blue')" :key="clue.turn">{{ clue.word }} · {{ clue.number }}</li>
-            </ol>
-        </aside>
+            <aside
+                v-if="room && !room.waiting && !roomCooperative"
+                class="order-3 rounded-lg bg-white/80 p-3 text-blue-800 lg:order-0"
+            >
+                <h2 class="font-bold">Blue clues</h2>
+                <ol class="break-words">
+                    <li
+                        v-for="clue in room.history?.filter(
+                            (entry) => entry.team === 'blue',
+                        )"
+                        :key="clue.turn"
+                    >
+                        {{ clue.word }} · {{ clue.number }}
+                    </li>
+                </ol>
+            </aside>
         </div>
         <div
             v-if="game.winner && (!roomCooperative || game.winner === 'red')"

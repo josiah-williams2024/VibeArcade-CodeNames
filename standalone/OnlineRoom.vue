@@ -153,7 +153,11 @@ function applyAction(actor: Seat, action: unknown): void {
         typeof command.value === 'string'
     ) {
         const parts = /^(\S{1,60}) (\d)$/.exec(command.value.trim());
-        if (!parts) return;
+
+        if (!parts) {
+return;
+}
+
         clue = { team: game.currentTeam, word: parts[1], number: Number(parts[2]), turn: history.length + 1 };
         history = [...history, clue];
     } else if (
@@ -210,7 +214,10 @@ async function refreshLobby(): Promise<void> {
             throw error;
         }
 
-        if (requestedRound !== round) return;
+        if (requestedRound !== round) {
+return;
+}
+
         members = data as Member[];
 
         for (const member of members) {
@@ -225,7 +232,10 @@ async function refreshLobby(): Promise<void> {
             channel(`action:${member.user_id}`)
                 .on('broadcast', { event: 'action' }, ({ payload }) => {
                     const actor = members.find(({ user_id }) => user_id === member.user_id);
-                    if (actor) applyAction(actor.seat, payload);
+
+                    if (actor) {
+applyAction(actor.seat, payload);
+}
                 })
                 .subscribe();
         }
@@ -318,8 +328,10 @@ async function enterRoom(create: boolean): Promise<void> {
 
                 return;
             }
+
             if (result.error?.message === 'Match in progress. Join as a spectator.') {
                 notice.value = result.error.message;
+
                 return;
             }
 
@@ -346,7 +358,10 @@ async function enterRoom(create: boolean): Promise<void> {
 
         roomId = room.room_id;
         seat.value = create ? 'red-spymaster' : room.seat;
-        if (!create) requestedSeat.value = room.seat;
+
+        if (!create) {
+requestedSeat.value = room.seat;
+}
 
         if (create) {
             preparedGame = newGame();
@@ -380,10 +395,20 @@ async function copyInvite(): Promise<void> {
 }
 
 watch([() => snapshot.value?.round, () => !!board.value, spy], ([match, playing, isSpy]) => {
-    if (keyChannel) void props.client.removeChannel(keyChannel);
+    if (keyChannel) {
+void props.client.removeChannel(keyChannel);
+}
+
     keyChannel = undefined;
-    if (!host.value) key.value = [];
-    if (!match || !playing || !isSpy) return;
+
+    if (!host.value) {
+key.value = [];
+}
+
+    if (!match || !playing || !isSpy) {
+return;
+}
+
     keyChannel = channel(`key:${match}`)
         .on('broadcast', { event: 'key' }, ({ payload }) => {
             if (snapshot.value?.round === match && board.value && spy.value) {
@@ -397,21 +422,31 @@ watch([() => snapshot.value?.round, () => snapshot.value?.clue?.turn], () => {
     window.clearTimeout(clueTimer);
     announcement.value = snapshot.value?.clue ?? undefined;
     clueInput.value = '';
+
     if (announcement.value) {
-        clueTimer = window.setTimeout(() => { announcement.value = undefined; }, 4500);
+        clueTimer = window.setTimeout(() => {
+            announcement.value = undefined;
+}, 4500);
     }
 });
 
-watch(() => board.value?.currentTeam, () => { showKey.value = false; });
+watch(() => board.value?.currentTeam, () => {
+    showKey.value = false;
+});
 
 async function changeSeat(): Promise<void> {
     busy.value = true;
+
     try {
         const { error } = await props.client.rpc('switch_codenames_seat', {
             target_room: roomId,
             requested_seat: requestedSeat.value,
         });
-        if (error) throw error;
+
+        if (error) {
+throw error;
+}
+
         seat.value = requestedSeat.value;
         notice.value = '';
     } catch {
@@ -429,10 +464,13 @@ async function start(): Promise<void> {
     busy.value = true;
     const { data, error } = await props.client.rpc('set_codenames_round', { target_room: roomId, playing: true });
     busy.value = false;
+
     if (error) {
         notice.value = 'Could not start. Check the player roles and try again.';
+
         return;
     }
+
     round = data.round;
     members = data.members;
     game = data.cooperative ? newGame({ cooperative: true }) : preparedGame;
@@ -443,14 +481,20 @@ async function start(): Promise<void> {
 }
 
 async function playAgain(): Promise<void> {
-    if (!host.value || !game?.winner || busy.value) return;
+    if (!host.value || !game?.winner || busy.value) {
+return;
+}
+
     busy.value = true;
     const { error } = await props.client.rpc('set_codenames_round', { target_room: roomId, playing: false });
     busy.value = false;
+
     if (error) {
         notice.value = 'Could not reopen the lobby. Try again.';
+
         return;
     }
+
     game = undefined;
     key.value = [];
     clue = null;
@@ -462,7 +506,10 @@ async function playAgain(): Promise<void> {
 }
 
 async function act(kind: string, value?: string | number): Promise<void> {
-    if (spectator.value) return;
+    if (spectator.value) {
+return;
+}
+
     const action = { kind, value, version: snapshot.value?.version };
 
     if (host.value && seat.value) {
