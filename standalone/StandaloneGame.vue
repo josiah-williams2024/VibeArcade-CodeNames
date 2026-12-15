@@ -8,7 +8,9 @@ import OnlineRoom from './OnlineRoom.vue';
 const url = import.meta.env.VITE_SUPABASE_URL;
 const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const configured = Boolean(url && key?.startsWith('sb_publishable_'));
-const status = ref<'idle' | 'connecting' | 'connected' | 'error'>('idle');
+const status = ref<'idle' | 'connecting' | 'connected' | 'error'>(
+    configured ? 'connecting' : 'idle',
+);
 let client: ReturnType<typeof createClient> | undefined;
 const roomClient = shallowRef<ReturnType<typeof createClient>>();
 const playerId = ref('');
@@ -16,7 +18,7 @@ const invite = new URLSearchParams(window.location.search).get('room') ?? '';
 const local = ref(false);
 
 async function connectGuest(): Promise<void> {
-    if (!configured || status.value === 'connecting') {
+    if (!configured) {
         return;
     }
 
@@ -63,6 +65,9 @@ onMounted(() => void connectGuest());
         :invite="invite"
         @local="local = true"
     />
+    <section v-else-if="status === 'connecting'" class="landing">
+        <p role="status">Connecting to Codenames…</p>
+    </section>
     <section
         v-else
         class="landing"
@@ -74,17 +79,9 @@ onMounted(() => void connectGuest());
             <p class="landing-copy">Give clever clues, find your team’s agents, and keep clear of the assassin.</p>
             <div class="landing-options">
                 <button type="button" class="landing-option primary" @click="local = true"><span>◫</span><strong>Host locally</strong><small>Share one screen and pass the turns</small></button>
-                <button type="button" class="landing-option" :disabled="status === 'connecting'" @click="roomClient ? undefined : connectGuest()"><span>◎</span><strong>{{ status === 'connecting' ? 'Connecting…' : 'Play online' }}</strong><small>Create a room or join with an invite</small></button>
+                <button type="button" class="landing-option" :disabled="!configured" @click="connectGuest"><span>◎</span><strong>Play online</strong><small>Create a room or join with an invite</small></button>
             </div>
             <p v-if="configured && status === 'error'" role="status" class="setup-note">Online rooms are unavailable. Try again or host locally.</p>
-            <button
-                v-if="configured && status === 'error'"
-                type="button"
-                class="retry"
-                @click="connectGuest"
-            >
-                Retry online connection
-            </button>
             <p v-if="!configured" class="text-sm text-stone-400">
                 Online rooms are not configured for this build.
             </p>

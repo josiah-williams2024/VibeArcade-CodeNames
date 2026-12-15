@@ -280,12 +280,15 @@ const confetti = computed(() => {
         </div>
 
         <div
-            class="mx-auto grid max-w-7xl gap-4 px-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,5fr)_minmax(0,1fr)]"
-            :class="{ 'lg:!block': !room }"
+            class="mx-auto grid max-w-7xl gap-4 px-4"
+            :class="{
+                'xl:grid-cols-[minmax(0,1fr)_minmax(0,56rem)_minmax(0,1fr)]':
+                    room,
+            }"
         >
             <aside
                 v-if="room && !room.waiting"
-                class="order-2 rounded-lg bg-white/80 p-3 text-red-800 lg:order-0"
+                class="order-2 self-start rounded-lg bg-white/80 p-3 text-red-800 xl:order-0"
             >
                 <h2 class="font-bold">
                     {{ roomCooperative ? 'Clue history' : 'Red clues' }}
@@ -302,11 +305,8 @@ const confetti = computed(() => {
                 </ol>
             </aside>
             <div
-                class="relative mx-auto max-w-4xl rounded-xl p-3 ring-4 transition-all duration-500"
-                :class="[
-                    tones[themeTeam].ring,
-                    { 'lg:col-start-2': room?.waiting },
-                ]"
+                class="relative mx-auto w-full max-w-4xl rounded-xl p-3 ring-4 transition-all duration-500"
+                :class="[tones[themeTeam].ring, { 'xl:col-start-2': room }]"
             >
                 <div
                     class="grid grid-cols-5 gap-3 transition-all duration-300"
@@ -316,12 +316,15 @@ const confetti = computed(() => {
                         v-for="(card, index) in game.cards"
                         :key="card.word"
                         type="button"
-                        class="flex h-16 min-w-0 items-center justify-center rounded-lg border border-stone-300 text-xs font-medium break-all uppercase shadow-sm transition-colors sm:h-24 sm:text-base"
+                        class="flex h-24 min-w-0 items-center justify-center rounded-lg border border-stone-300 text-xs font-medium break-all uppercase shadow-sm transition-colors sm:text-lg"
                         :class="[
                             cardClasses(card, index),
                             canReveal(card)
                                 ? 'cursor-pointer'
                                 : 'cursor-default',
+                            room?.canGuess && canReveal(card)
+                                ? 'border-stone-500 hover:border-stone-900 hover:ring-2 hover:ring-stone-900 focus-visible:ring-2 focus-visible:ring-stone-900'
+                                : '',
                         ]"
                         :disabled="!canReveal(card)"
                         @click="onReveal(index)"
@@ -381,7 +384,7 @@ const confetti = computed(() => {
 
             <aside
                 v-if="room && !room.waiting && !roomCooperative"
-                class="order-3 rounded-lg bg-white/80 p-3 text-blue-800 lg:order-0"
+                class="order-3 self-start rounded-lg bg-white/80 p-3 text-blue-800 xl:order-0"
             >
                 <h2 class="font-bold">Blue clues</h2>
                 <ol class="break-words">

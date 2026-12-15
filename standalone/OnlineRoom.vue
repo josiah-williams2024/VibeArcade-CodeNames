@@ -59,8 +59,6 @@ const readyToStart = computed(() =>
 const host = computed(() => seat.value === 'red-spymaster');
 const spy = computed(() => seat.value?.endsWith('-spymaster') ?? false);
 const board = computed(() => snapshot.value?.board);
-const hostPreview = ref<ReturnType<typeof publicBoard>>();
-const displayedBoard = computed(() => board.value ?? hostPreview.value);
 const active = computed(
     () =>
         !!board.value &&
@@ -77,7 +75,6 @@ let actionChannel: RealtimeChannel | undefined;
 let timer: number | undefined;
 let members: Member[] = [];
 let game: GameState | undefined;
-let preparedGame: GameState | undefined;
 let clue: Clue | null = null;
 let history: Clue[] = [];
 let round = 0;
@@ -152,7 +149,7 @@ function applyAction(actor: Seat, action: unknown): void {
         !clue &&
         typeof command.value === 'string'
     ) {
-        const parts = /^(\S{1,60}) (\d)$/.exec(command.value.trim());
+        const parts = /^(.+) (-?\d+)$/.exec(command.value.trim());
 
         if (!parts) {
 return;
@@ -364,9 +361,6 @@ requestedSeat.value = room.seat;
 }
 
         if (create) {
-            preparedGame = newGame();
-            hostPreview.value = publicBoard(preparedGame);
-
             const url = new URL(window.location.href);
             url.searchParams.set('room', room.invite_token);
             inviteLink.value = url.href;
@@ -457,7 +451,7 @@ throw error;
 }
 
 async function start(): Promise<void> {
-    if (!host.value || game || !preparedGame || !readyToStart.value || busy.value) {
+    if (!host.value || game || !readyToStart.value || busy.value) {
         return;
     }
 
@@ -473,9 +467,7 @@ async function start(): Promise<void> {
 
     round = data.round;
     members = data.members;
-    game = data.cooperative ? newGame({ cooperative: true }) : preparedGame;
-    preparedGame = undefined;
-    hostPreview.value = undefined;
+    game = newGame({ cooperative: data.cooperative });
     version++;
     publish();
 }
@@ -499,8 +491,6 @@ return;
     key.value = [];
     clue = null;
     history = [];
-    preparedGame = newGame();
-    hostPreview.value = publicBoard(preparedGame);
     version++;
     publish();
 }
@@ -546,11 +536,11 @@ onUnmounted(() => {
 </script>
 
 <template>
-    <section v-if="!spectator || !board" class="room-shell" :class="{ 'in-match': displayedBoard }">
+    <section v-if="!board" class="room-shell">
         <div class="room-card">
         <p class="room-eyebrow">PRIVATE ROOM</p>
-        <h1>Play Codenames together</h1>
-        <p class="room-intro">Create a room for your crew or join with an invite code.</p>
+        <h1>{{ seat ? 'Codenames lobby' : 'Play Codenames together' }}</h1>
+        <p v-if="!seat" class="room-intro">Create a room for your crew or join with an invite code.</p>
         <template v-if="!seat">
             <div class="room-actions">
                 <button
@@ -644,9 +634,6 @@ onUnmounted(() => {
                     Start match
                 </button>
             </template>
-            <button v-else-if="host && board.winner" type="button" :disabled="busy" @click="playAgain">
-                Play again
-            </button>
             </div>
         </template>
         <p v-if="notice" role="status" class="room-notice">{{ notice }}</p>
@@ -657,14 +644,13 @@ onUnmounted(() => {
         </div>
     </section>
     <CodenamesGame
-        v-if="displayedBoard"
+        v-else
         :room="{
-            board: displayedBoard,
+            board,
             key,
             spymaster: !!board && spy && (!!active || showKey) && !board.winner,
             canGuess:
-                actionChannelReady && !!active && !spy && !!snapshot?.clue && !announcement,
-            waiting: !board,
+                actionChannelReady && !!active && !spy && !!snapshot?.clue,
             spectator,
             history: snapshot?.history ?? [],
         }"
@@ -672,31 +658,34 @@ onUnmounted(() => {
         @pass="act('pass')"
     >
         <template #room-status>
+            <button v-if="host && board.winner" type="button" :disabled="busy" class="rounded bg-white px-4 py-2 font-semibold text-stone-900" @click="playAgain">
+                Play again
+            </button>
+            <p v-if="notice || actionNotice" role="status">{{ notice || actionNotice }}</p>
             <button v-if="board && spy && !active && !board.winner" type="button" @click="showKey = !showKey">
                 {{ showKey ? 'Hide key' : 'Show key' }}
             </button>
-            <p v-if="!board">
-                The board is ready. Start the match when both teams are seated.
-            </p>
-            <p v-else-if="snapshot?.clue">Clue: {{ snapshot.clue.word }} · {{ snapshot.clue.number }}</p>
+            <div v-if="snapshot?.clue">
+                <p>Clue: {{ snapshot.clue.word }} · {{ snapshot.clue.number }}</p>
+                <p v-if="active && !spy" class="mt-1 text-base font-bold">Tap a card to guess</p>
+            </div>
             <form
                 v-else-if="active && spy && !board.winner"
                 class="flex flex-wrap gap-2"
-                @submit.prevent="act('clue', `${clueInput.trim()} ${clueNumber}`)"
+                novalidate
+                @submit.prevent="act('clue', `${clueInput.trim()} ${Math.trunc(Number(clueNumber) || 1)}`)"
             >
                 <input
                     v-model="clueInput"
-                    aria-label="Clue word"
-                    pattern="\S+"
+                    aria-label="Clue"
                     maxlength="60"
-                    required
                     class="rounded bg-white p-2 text-stone-900"
-                    placeholder="Clue word"
+                    placeholder="Enter a clue"
                 />
-                <input v-model.number="clueNumber" type="number" min="0" max="9" required aria-label="Clue number" class="w-16 rounded bg-white p-2 text-stone-900" />
+                <input v-model.number="clueNumber" type="number" aria-label="Clue number" class="w-16 rounded bg-white p-2 text-stone-900" />
                 <button
                     type="submit"
-                    class="text-stone-900"
+                    class="rounded-md bg-stone-950 px-4 py-2 font-bold text-white shadow-md hover:bg-stone-800 disabled:opacity-50"
                     :disabled="!host && !actionChannelReady"
                 >
                     Give clue
@@ -712,7 +701,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.room-shell.in-match { min-height: auto; }
 .clue-popup { position: fixed; z-index: 10; top: 1rem; left: 50%; transform: translateX(-50%); width: min(90vw, 26rem); padding: 1rem; border-radius: 1rem; color: white; text-align: center; box-shadow: 0 8px 30px #0005; overflow-wrap: anywhere; }
 .clue-popup.red { background: #9f1239; }
 .clue-popup.blue { background: #1e40af; }
